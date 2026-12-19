@@ -12,3 +12,5 @@ brew "starship"
 brew "mise"
 # Shell extension to navigate your filesystem faster
 brew "zoxide"
+# Bourne-Again SHell, a UNIX command interpreter
+brew "bash"
