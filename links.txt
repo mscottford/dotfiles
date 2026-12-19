@@ -4,3 +4,5 @@
 
 .Brewfile     -> ~/.Brewfile
 .config/kitty -> ~/.config/kitty
+.zprofile     -> ~/.zprofile
+.zshrc        -> ~/.zshrc
