@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Manage the symlinks from the home directory into this repository.
+# Create the symlinks listed in links.txt.
 #
 #   ./link.sh           create any missing links
 #   ./link.sh status    show the state of each link, changing nothing
@@ -11,59 +11,48 @@
 
 set -u
 
-# Paths to link, relative to both this repository and the home directory.
-# Link a directory only if everything in it belongs in the repository.
-LINKS=(
-  .Brewfile
-  .config/kitty
-)
-
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+inventory=$repo/links.txt
 problems=0
 
 report() { printf '%-10s %s\n' "$1" "$2"; }
 problem() { report "$@"; problems=1; }
 
-# Prints one of: no-source, linked, missing, conflict
-state_of() {
-  local source=$repo/$1 target=$HOME/$1
-  if [ -L "$target" ] && [ "$(readlink "$target")" = "$source" ]; then
-    if [ -e "$source" ]; then echo linked; else echo no-source; fi
-  elif [ ! -e "$source" ]; then echo no-source
-  elif [ -e "$target" ] || [ -L "$target" ]; then echo conflict
-  else echo missing
+trim() {
+  local s=$1
+  s=${s#"${s%%[![:space:]]*}"}
+  s=${s%"${s##*[![:space:]]}"}
+  printf '%s' "$s"
+}
+
+# Each action takes: file in the repository, link location, location as listed
+
+is_linked() { [ -L "$2" ] && [ "$(readlink "$2")" = "$repo/$1" ]; }
+
+link() {
+  if [ ! -e "$repo/$1" ]; then problem no-source "$1 is not in this checkout"
+  elif is_linked "$1" "$2"; then report ok "$3 -> $1"
+  elif [ -e "$2" ] || [ -L "$2" ]; then
+    problem conflict "$3 already exists; move it aside and run this again"
+  elif mkdir -p "$(dirname "$2")" && ln -s "$repo/$1" "$2"; then
+    report linked "$3 -> $1"
+  else problem failed "$3"
   fi
 }
 
-link() {
-  case $(state_of "$1") in
-    linked) report ok "~/$1" ;;
-    missing)
-      if mkdir -p "$(dirname "$HOME/$1")" && ln -s "$repo/$1" "$HOME/$1"; then
-        report linked "~/$1"
-      else
-        problem failed "~/$1"
-      fi ;;
-    conflict) problem conflict "~/$1 already exists; move it aside and run this again" ;;
-    no-source) problem no-source "$1 is not in this checkout" ;;
-  esac
-}
-
 status() {
-  case $(state_of "$1") in
-    linked) report ok "~/$1" ;;
-    missing) problem missing "~/$1" ;;
-    conflict) problem conflict "~/$1 exists but is not a link to this repository" ;;
-    no-source) problem no-source "$1 is not in this checkout" ;;
-  esac
+  if [ ! -e "$repo/$1" ]; then problem no-source "$1 is not in this checkout"
+  elif is_linked "$1" "$2"; then report ok "$3 -> $1"
+  elif [ -e "$2" ] || [ -L "$2" ]; then
+    problem conflict "$3 exists but is not a link to $1"
+  else problem missing "$3 -> $1"
+  fi
 }
 
 unlink_path() {
-  local target=$HOME/$1
-  if [ -L "$target" ] && [ "$(readlink "$target")" = "$repo/$1" ]; then
-    if rm "$target"; then report unlinked "~/$1"; else problem failed "~/$1"; fi
-  else
-    report skipped "~/$1 is not a link to this repository"
+  if ! is_linked "$1" "$2"; then report skipped "$3 is not a link to $1"
+  elif rm "$2"; then report unlinked "$3"
+  else problem failed "$3"
   fi
 }
 
@@ -74,8 +63,26 @@ case ${1:-link} in
   *) echo "usage: $0 [link|status|unlink]" >&2; exit 2 ;;
 esac
 
-for path in "${LINKS[@]}"; do
-  "$action" "$path"
-done
+[ -r "$inventory" ] || { echo "cannot read $inventory" >&2; exit 1; }
+
+while IFS= read -r line || [ -n "$line" ]; do
+  line=$(trim "$line")
+  case $line in ''|'#'*) continue ;; esac
+
+  file=$(trim "${line%%->*}")
+  location=$(trim "${line#*->}")
+  case $line in *'->'*) ;; *) location= ;; esac
+  case $location in
+    '~/'?*) target=$HOME/${location#??} ;;
+    /?*) target=$location ;;
+    *) target= ;;
+  esac
+  if [ -z "$file" ] || [ -z "$target" ]; then
+    problem invalid "$line"
+    continue
+  fi
+
+  "$action" "$file" "$target" "$location"
+done < "$inventory"
 
 exit "$problems"

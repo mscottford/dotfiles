@@ -1,0 +1,6 @@
+# Inventory of symlinks. Run ./link.sh to create them on a new computer.
+#
+# file in this repository -> where its symlink goes
+
+.Brewfile     -> ~/.Brewfile
+.config/kitty -> ~/.config/kitty
