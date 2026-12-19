@@ -2,7 +2,8 @@
 #
 # Create the symlinks listed in links.txt.
 #
-#   ./link.sh           create any missing links
+#   ./link.sh           create missing links, and update links to files that
+#                       have moved within this repository
 #   ./link.sh status    show the state of each link, changing nothing
 #   ./link.sh unlink    remove the links that point into this repository
 #
@@ -29,9 +30,16 @@ trim() {
 
 is_linked() { [ -L "$2" ] && [ "$(readlink "$2")" = "$repo/$1" ]; }
 
+# True if the location is a link to some other path in this repository
+is_stale() {
+  [ -L "$2" ] && case $(readlink "$2") in "$repo"/*) ! is_linked "$@" ;; *) false ;; esac
+}
+
 link() {
   if [ ! -e "$repo/$1" ]; then problem no-source "$1 is not in this checkout"
   elif is_linked "$1" "$2"; then report ok "$3 -> $1"
+  elif is_stale "$1" "$2"; then
+    if ln -sfn "$repo/$1" "$2"; then report updated "$3 -> $1"; else problem failed "$3"; fi
   elif [ -e "$2" ] || [ -L "$2" ]; then
     problem conflict "$3 already exists; move it aside and run this again"
   elif mkdir -p "$(dirname "$2")" && ln -s "$repo/$1" "$2"; then
@@ -43,6 +51,7 @@ link() {
 status() {
   if [ ! -e "$repo/$1" ]; then problem no-source "$1 is not in this checkout"
   elif is_linked "$1" "$2"; then report ok "$3 -> $1"
+  elif is_stale "$1" "$2"; then problem outdated "$3 should link to $1"
   elif [ -e "$2" ] || [ -L "$2" ]; then
     problem conflict "$3 exists but is not a link to $1"
   else problem missing "$3 -> $1"

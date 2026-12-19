@@ -1,8 +1,11 @@
 # Inventory of symlinks. Run ./link.sh to create them on a new computer.
 #
+# Files that belong in the home directory live in home/, at the same relative
+# path. Everything else in this repository stays in the repository.
+#
 # file in this repository -> where its symlink goes
 
-.Brewfile     -> ~/.Brewfile
-.config/kitty -> ~/.config/kitty
-.zprofile     -> ~/.zprofile
-.zshrc        -> ~/.zshrc
+home/.Brewfile     -> ~/.Brewfile
+home/.config/kitty -> ~/.config/kitty
+home/.zprofile     -> ~/.zprofile
+home/.zshrc        -> ~/.zshrc
